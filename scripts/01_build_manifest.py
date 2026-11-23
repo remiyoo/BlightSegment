@@ -41,6 +41,38 @@ def main() -> None:
                         "class_name": class_name,
                         "color_path": rewrite_path(row["color_path"]),
                         "segmented_path": rewrite_path(row["segmented_path"]),
+                        "annotation_json": (
+                            (
+                                "data/annotations/labelme_json/"
+                                f"{Path(rewrite_path(row['segmented_path'])).stem}.json"
+                            )
+                            if class_name == "late_blight"
+                            and (
+                                project_root
+                                / "data"
+                                / "annotations"
+                                / "labelme_json"
+                                / f"{Path(rewrite_path(row['segmented_path'])).stem}.json"
+                            ).is_file()
+                            else ""
+                        ),
+                        "mask_path": (
+                            (
+                                "data/annotations/masks/"
+                                f"{row['split']}/"
+                                f"{Path(rewrite_path(row['segmented_path'])).stem}.png"
+                            )
+                            if class_name == "late_blight"
+                            and (
+                                project_root
+                                / "data"
+                                / "annotations"
+                                / "masks"
+                                / row["split"]
+                                / f"{Path(rewrite_path(row['segmented_path'])).stem}.png"
+                            ).is_file()
+                            else ""
+                        ),
                         "split": row["split"],
                     }
                 )

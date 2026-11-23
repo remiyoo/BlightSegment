@@ -12,6 +12,27 @@ lesions in potato leaves.
 - `scripts`: thin command-line entry points.
 - `experiments`: checkpoints and outputs (ignored by Git).
 
+## Annotation and mask traceability
+
+`data/manifest/manifest.csv` is the registry between source image, split,
+Labelme JSON, and generated binary mask.
+
+For every annotated Late Blight row:
+
+```text
+segmented_path -> annotation_json -> mask_path
+```
+
+Healthy rows leave `annotation_json` and `mask_path` empty. A missing JSON or
+mask means the sample is not yet annotated, not that the source pair is missing.
+
+Regenerate masks and update the manifest with:
+
+```powershell
+python scripts\03_labelme_to_masks.py
+python scripts\02_make_splits.py
+```
+
 ## Setup
 
 ```powershell

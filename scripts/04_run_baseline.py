@@ -19,6 +19,8 @@ from blight_segment.models.ml.random_forest import PixelRandomForest
 
 
 def mask_path(project_root: Path, row: dict[str, str]) -> Path:
+    if row.get("mask_path"):
+        return project_root / row["mask_path"]
     return (
         project_root
         / "data"

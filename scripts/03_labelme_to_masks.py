@@ -7,6 +7,7 @@ import csv
 from pathlib import Path
 
 from blight_segment.data.annotations import labelme_json_to_mask
+from blight_segment.data.manifest import write_manifest
 
 
 def main() -> None:
@@ -37,10 +38,17 @@ def main() -> None:
             / "annotations"
             / "masks"
             / row["split"]
-            / f"{int(row['index']):05d}.png"
+            / f"{segmented_name}.png"
         )
         labelme_json_to_mask(json_path, output_path)
+        row["annotation_json"] = (
+            json_path.relative_to(project_root).as_posix()
+        )
+        row["mask_path"] = (
+            output_path.relative_to(project_root).as_posix()
+        )
         converted += 1
+    write_manifest(rows, manifest_path)
     print(f"converted={converted} missing_json={missing}")
 
 
