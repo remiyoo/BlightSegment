@@ -1,0 +1,2 @@
+"""Potato lesion segmentation package."""
+

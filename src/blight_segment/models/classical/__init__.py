@@ -1,0 +1,2 @@
+"""Classical segmentation methods."""
+

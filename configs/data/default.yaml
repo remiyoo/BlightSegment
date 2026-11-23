@@ -1,0 +1,7 @@
+seed: 20261117
+train_ratio: 0.70
+val_ratio: 0.15
+test_ratio: 0.15
+image_size: [256, 256]
+mask_values: [0, 1]
+input_variant: segmented

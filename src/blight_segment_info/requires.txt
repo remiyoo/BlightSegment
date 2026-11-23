@@ -1,0 +1,12 @@
+numpy
+Pillow
+opencv-python
+scikit-learn
+PyYAML
+matplotlib
+
+[demo]
+gradio
+
+[train]
+torch

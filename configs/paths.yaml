@@ -1,0 +1,6 @@
+project_root: "."
+raw:
+  healthy: "data/raw/healthy"
+  late_blight: "data/raw/late_blight"
+manifest: "data/manifest/manifest.csv"
+annotations: "data/annotations"

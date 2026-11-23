@@ -1,0 +1,4 @@
+estimators: 200
+max_depth: 16
+sample_pixels: 500000
+random_seed: 20261117
