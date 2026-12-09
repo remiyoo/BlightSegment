@@ -1,0 +1,43 @@
+seed: 20261117
+n_splits: 5
+input_variant: segmented
+selection:
+  primary_metric: cv_dice_mean
+  constraint: cv_healthy_fp_area_mean <= starting_config_cv_healthy_fp_area_mean
+  tie_break_metric: lower cv_healthy_fp_area_mean
+starting_configs:
+  hsv:
+    sat_min: 20
+    hue_max: 45
+    value_max: 220
+    morph_open: 3
+    morph_close: 5
+  lab:
+    dark_threshold: 150
+    morph_open: 3
+    morph_close: 5
+  otsu:
+    channel: v
+    morph_open: 3
+    morph_close: 5
+  adaptive:
+    block_size: 21
+    offset: 5
+search:
+  hsv:
+    hue_max: [35, 45, 55]
+    sat_min: [0, 20, 40]
+    value_max: [180, 220, 255]
+    morph_open: [3]
+    morph_close: [5]
+  lab:
+    dark_threshold: [100, 125, 150, 175, 200]
+    morph_open: [3]
+    morph_close: [5]
+  otsu:
+    channel: [v, l, a]
+    morph_open: [3]
+    morph_close: [5]
+  adaptive:
+    block_size: [11, 21, 31, 41]
+    offset: [0, 3, 5, 8]

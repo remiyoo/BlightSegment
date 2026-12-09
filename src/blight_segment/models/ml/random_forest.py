@@ -48,6 +48,17 @@ class PixelRandomForest:
         )
 
     def predict(self, image: np.ndarray) -> np.ndarray:
+        return (self.predict_proba(image) >= 0.5).astype(np.uint8)
+
+    def predict_proba(self, image: np.ndarray) -> np.ndarray:
         height, width = image.shape[:2]
-        probabilities = self.model.predict(pixel_features(image))
-        return probabilities.reshape(height, width).astype(np.uint8)
+        class_indices = np.flatnonzero(self.model.classes_ == 1)
+        if not len(class_indices):
+            raise RuntimeError(
+                "Random Forest was not trained with any positive lesion pixels"
+            )
+        class_index = int(class_indices[0])
+        probabilities = self.model.predict_proba(pixel_features(image))[
+            :, class_index
+        ]
+        return probabilities.reshape(height, width)

@@ -1,2 +1,3 @@
-channel: a
-dark_only: false
+dark_threshold: 150
+morph_open: 3
+morph_close: 5

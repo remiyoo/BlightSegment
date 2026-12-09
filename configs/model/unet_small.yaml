@@ -1,0 +1,3 @@
+architecture: unet_small
+input_channels: 3
+base_channels: 8

@@ -1,5 +1,5 @@
-sat_min: 20
 hue_max: 45
+sat_min: 20
 value_max: 220
 morph_open: 3
 morph_close: 5

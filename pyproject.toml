@@ -20,4 +20,5 @@ train = ["torch"]
 demo = ["gradio"]
 
 [tool.setuptools.packages.find]
-where = ["src"]
+where = ["src", "."]
+include = ["blight_segment*", "app*"]

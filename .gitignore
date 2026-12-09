@@ -7,3 +7,4 @@ experiments/*
 !experiments/.gitkeep
 *.egg-info/
 src/*.egg-info/
+.vscode

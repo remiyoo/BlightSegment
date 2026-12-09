@@ -1,71 +1,37 @@
 #!/usr/bin/env python3
-"""Run a classical segmentation baseline."""
+"""Fit and evaluate a classical segmentation baseline."""
 
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 from pathlib import Path
 
 import numpy as np
 import yaml
-from PIL import Image
 
+from blight_segment.data.dataset import load_manifest_samples
 from blight_segment.evaluation.metrics import binary_metrics
+from blight_segment.evaluation.report import write_evaluation_report
 from blight_segment.models.classical.color_threshold import HSVThreshold, LABThreshold
 from blight_segment.models.classical.otsu import AdaptiveThreshold, OtsuThreshold
 from blight_segment.models.ml.random_forest import PixelRandomForest
 
 
-def mask_path(project_root: Path, row: dict[str, str]) -> Path:
-    if row.get("mask_path"):
-        return project_root / row["mask_path"]
-    return (
-        project_root
-        / "data"
-        / "annotations"
-        / "masks"
-        / row["split"]
-        / f"{int(row['index']):05d}.png"
+def _create_model(method: str, config: dict[str, object]) -> object:
+    if method == "hsv":
+        return HSVThreshold(**config)
+    if method == "lab":
+        return LABThreshold(**config)
+    if method == "otsu":
+        return OtsuThreshold(**config)
+    if method == "adaptive":
+        return AdaptiveThreshold(**config)
+    return PixelRandomForest(
+        estimators=int(config["estimators"]),
+        max_depth=int(config["max_depth"]),
+        random_seed=int(config["random_seed"]),
     )
-
-
-def load_split(
-    project_root: Path,
-    manifest_path: Path,
-    split: str,
-) -> tuple[list[np.ndarray], list[np.ndarray], list[dict[str, str]]]:
-    images: list[np.ndarray] = []
-    masks: list[np.ndarray] = []
-    rows: list[dict[str, str]] = []
-    with manifest_path.open(newline="", encoding="utf-8") as stream:
-        for row in csv.DictReader(stream):
-            if row["class_name"] != "late_blight":
-                continue
-            if row["split"] != split:
-                continue
-            target_path = mask_path(project_root, row)
-            if not target_path.is_file():
-                continue
-            with Image.open(project_root / row["segmented_path"]) as image:
-                images.append(np.asarray(image.convert("RGB")).copy())
-            with Image.open(target_path) as mask:
-                masks.append(
-                    (np.asarray(mask) > 127).astype(np.uint8)
-                )
-            rows.append(row)
-    return images, masks, rows
-
-
-def mean_metrics(metrics: list[dict[str, float]]) -> dict[str, float]:
-    if not metrics:
-        return {}
-    names = metrics[0]
-    return {
-        name: float(np.mean([item[name] for item in metrics]))
-        for name in names
-    }
 
 
 def main() -> None:
@@ -76,10 +42,9 @@ def main() -> None:
         choices=("hsv", "lab", "otsu", "adaptive", "random_forest"),
         default="hsv",
     )
+    parser.add_argument("--split", choices=("val", "test"), default="val")
     parser.add_argument(
-        "--split",
-        choices=("val", "test"),
-        default="test",
+        "--input-variant", choices=("color", "segmented"), default="segmented"
     )
     parser.add_argument(
         "--manifest",
@@ -88,68 +53,119 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    train_images, train_masks, _ = load_split(
-        project_root,
-        args.manifest,
-        "train",
+    config_name = (
+        "random_forest"
+        if args.method == "random_forest"
+        else f"{args.method}_threshold"
+        if args.method in {"hsv", "lab"}
+        else args.method
     )
-    eval_images, eval_masks, eval_rows = load_split(
-        project_root,
+    config_path = project_root / "configs" / "model" / f"{config_name}.yaml"
+    model_config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    train_samples = (
+        load_manifest_samples(
+            args.manifest,
+            project_root,
+            "train",
+            args.input_variant,
+            include_healthy=True,
+        )
+        if args.method == "random_forest"
+        else []
+    )
+    eval_samples = load_manifest_samples(
         args.manifest,
+        project_root,
         args.split,
+        args.input_variant,
+        include_healthy=True,
     )
-    if not train_images or not eval_images:
+    disease_eval = [
+        sample for sample in eval_samples if sample.row["class_name"] == "late_blight"
+    ]
+    if (args.method == "random_forest" and not train_samples) or not disease_eval:
         raise RuntimeError(
-            f"Need masks in train and {args.split}; "
-            f"train={len(train_images)}, {args.split}={len(eval_images)}"
+            "Need training samples for Random Forest and "
+            f"annotated Late Blight {args.split} samples"
         )
 
-    if args.method == "hsv":
-        model = HSVThreshold()
-    elif args.method == "lab":
-        model = LABThreshold()
-    elif args.method == "otsu":
-        model = OtsuThreshold()
-    elif args.method == "adaptive":
-        model = AdaptiveThreshold()
+    model = _create_model(args.method, model_config)
+    if args.method == "random_forest":
+        model.fit(
+            [sample.image for sample in train_samples],
+            [sample.mask for sample in train_samples],
+            max_pixels=int(model_config["sample_pixels"]),
+        )
+
+    experiment_dir = (
+        project_root / "experiments" / f"baseline_{args.method}_{args.input_variant}"
+    )
+    threshold: float | None = None
+    probabilities: list[np.ndarray] | None = None
+    if args.method == "random_forest":
+        selection_path = experiment_dir / "selection.json"
+        if args.split == "test":
+            if not selection_path.is_file():
+                raise RuntimeError(
+                    "Run this method on --split val first to select its threshold; "
+                    "test is not used for threshold tuning."
+                )
+            selection = json.loads(selection_path.read_text(encoding="utf-8"))
+            if (
+                selection.get("split") != "val"
+                or selection.get("method") != args.method
+                or selection.get("input_variant") != args.input_variant
+            ):
+                raise ValueError("saved threshold selection does not match this run")
+            threshold = float(selection["threshold"])
+        probabilities = [model.predict_proba(sample.image) for sample in eval_samples]
+        if args.split == "val":
+            candidates = [round(value, 2) for value in np.arange(0.1, 0.91, 0.05)]
+            scores = []
+            for candidate in candidates:
+                metrics = [
+                    binary_metrics(probability >= candidate, sample.mask)
+                    for probability, sample in zip(probabilities, eval_samples)
+                    if sample.row["class_name"] == "late_blight"
+                ]
+                scores.append(float(np.mean([item["dice"] for item in metrics])))
+            best_index = int(np.argmax(scores))
+            threshold = candidates[best_index]
+            selection_path = experiment_dir / "selection.json"
+            selection_path.parent.mkdir(parents=True, exist_ok=True)
+            selection_path.write_text(
+                json.dumps(
+                    {
+                        "method": args.method,
+                        "input_variant": args.input_variant,
+                        "split": "val",
+                        "threshold": threshold,
+                        "validation_dice": scores[best_index],
+                        "threshold_sweep": dict(zip(candidates, scores)),
+                    },
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+    if probabilities is None:
+        predictions = [model.predict(sample.image) for sample in eval_samples]
     else:
-        model = PixelRandomForest()
-        model.fit(train_images, train_masks)
-
-    per_image: list[dict[str, float]] = []
-    output_dir = (
-        project_root
-        / "experiments"
-        / f"baseline_{args.method}"
-        / args.split
+        predictions = [
+            probability >= float(threshold) for probability in probabilities
+        ]
+    output_dir = experiment_dir / args.split
+    summary = write_evaluation_report(
+        eval_samples,
+        [np.asarray(prediction, dtype=np.uint8) for prediction in predictions],
+        output_dir,
+        args.method,
+        args.input_variant,
+        args.split,
+        threshold,
     )
-    output_dir.mkdir(parents=True, exist_ok=True)
-    for index, (image, target, row) in enumerate(
-        zip(eval_images, eval_masks, eval_rows)
-    ):
-        prediction = model.predict(image)
-        metrics = binary_metrics(prediction, target)
-        per_image.append(metrics)
-        Image.fromarray(prediction * 255, mode="L").save(
-            output_dir / f"{index:05d}.png"
-        )
-
-    summary = mean_metrics(per_image)
-    summary_path = output_dir.parent / "metrics.json"
-    summary_path.write_text(
-        json.dumps(
-            {
-                "method": args.method,
-                "split": args.split,
-                "num_images": len(per_image),
-                "mean": summary,
-            },
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    print(json.dumps(summary, sort_keys=True))
+    print(json.dumps(summary, indent=2))
 
 
 if __name__ == "__main__":

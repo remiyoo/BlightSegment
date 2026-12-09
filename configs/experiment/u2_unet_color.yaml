@@ -1,0 +1,3 @@
+model: unet_small
+input_variant: color
+train: default
