@@ -122,28 +122,6 @@ summary. Late Blight Dice/IoU/precision/recall are reported separately from
 Healthy false-positive area fraction. Test results are for final evaluation;
 do not tune model settings or thresholds against test.
 
-## Color and segmented input comparison
-
-The same small U-Net configuration and fixed manifest samples were used for
-both input variants. Thresholds were selected on validation; test was
-evaluated with the selected threshold.
-
-| Model | Input | Split | Threshold | Dice | IoU | Precision | Recall |
-|---|---|---|---:|---:|---:|---:|---:|
-| Random Forest | segmented | Validation | 0.75 | 0.7612 | 0.6288 | 0.8040 | 0.7671 |
-| Random Forest | segmented | Test | 0.75 | 0.7599 | 0.6275 | 0.8083 | 0.7616 |
-| Small U-Net | segmented | Validation | 0.60 | 0.8427 | 0.7365 | 0.8283 | 0.8843 |
-| Small U-Net | segmented | Test | 0.60 | 0.8353 | 0.7257 | 0.8260 | 0.8722 |
-| Small U-Net | color | Validation | 0.60 | 0.8016 | 0.6782 | 0.7782 | 0.8549 |
-| Small U-Net | color | Test | 0.60 | 0.7709 | 0.6431 | 0.7509 | 0.8378 |
-
-On the 23 Healthy test images, mean false-positive area was 0.1356% for
-Random Forest, 0.0568% for the segmented-input U-Net, and 0.2945% for the
-color-input U-Net. Under this split and labeling protocol, the segmented-input
-U-Net performed better than color-input U-Net on both Late Blight Dice and
-Healthy false-positive area. These are image-level results, not evidence of
-leaf-level generalization.
-
 ## Limitations
 
 See [docs/limitations.md](docs/limitations.md) and
